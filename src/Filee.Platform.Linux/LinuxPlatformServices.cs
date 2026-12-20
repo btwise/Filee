@@ -16,6 +16,12 @@ public sealed class LinuxPlatformServices : IPlatformServices
     {
         "thunar", "nautilus", "org.gnome.nautilus", "nemo", "dolphin", "caja", "pcmanfm", "pcmanfm-qt", "xfdesktop", "flea", "flea-gui",
         "rox-filer", "rox", "rox-pinboard",
+        // Kylin's Peony, UOS/Deepin's DDE file manager, and Arke. Linux keeps
+        // process names in comm to 15 characters, hence both name variants.
+        "peony", "peony-qt-desktop", "peony-qt-deskto",
+        "dde-file-manager", "dde-file-manage", "dde-desktop",
+        "dde-shell", "org.deepin.dde-shell",
+        "arke", "io.github.koimsurai.Arke",
     };
 
     public static bool IsWaylandSession =>

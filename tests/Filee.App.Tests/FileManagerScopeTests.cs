@@ -47,6 +47,16 @@ public class LinuxFileManagerScopeTests
     [InlineData("rox-filer")]
     [InlineData("rox")]
     [InlineData("ROX-Pinboard")]
+    [InlineData("peony")]
+    [InlineData("peony-qt-desktop")]
+    [InlineData("peony-qt-deskto")]
+    [InlineData("dde-file-manager")]
+    [InlineData("dde-file-manage")]
+    [InlineData("dde-desktop")]
+    [InlineData("dde-shell")]
+    [InlineData("org.deepin.dde-shell")]
+    [InlineData("arke")]
+    [InlineData("io.github.koimsurai.Arke")]
     public void Recognized_Linux_file_managers_and_desktops_count(string process) =>
         Assert.True(LinuxPlatformServices.IsFileManager(process));
 
