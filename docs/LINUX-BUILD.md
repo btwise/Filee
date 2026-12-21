@@ -1,14 +1,15 @@
 # Linux builds and packages
 
-This fork adds two Linux release paths on top of the upstream build:
+This fork adds a Linux build script and manual platform release workflows on top
+of the upstream build:
 
 - `build/build-linux.sh` — a local one-command build that checks/install tools,
   builds Filee's compatibility `libuiohook` for glibc 2.31, runs the official
   `build-portable.ps1`, and packages `.deb`, `.rpm`, `.tar.gz` and `.AppImage`
   files into `dist/`.
-- `.github/workflows/release-linux.yml` — a GitHub Actions workflow that builds
-  the same packages on every push to `main` (and on manual dispatch), then
-  publishes a GitHub Release.
+- `.github/workflows/release-linux.yml` — a GitHub Actions builder for the same
+  Linux packages. It uploads them as workflow artifacts and does not publish a
+  release; run it manually or let the multi-platform `release.yml` call it.
 
 ## One-command local build
 
@@ -54,7 +55,7 @@ workflow.
 
 The same script runs on an arm64 host and builds `linux-arm64` packages. The
 PowerShell, appimagetool and engine downloads have pinned arm64 checksums too.
-The GitHub workflow builds both `linux-x64` and `linux-arm64`.
+`release-linux.yml` builds both `linux-x64` and `linux-arm64`.
 
 ### Options
 
@@ -153,47 +154,53 @@ four libuiohook libraries for 2.31. Lowering the remaining engines is a separate
 change from this one, which exists so that Filee's quick drag gestures work on
 the domestic systems' older glibc.
 
-## GitHub Actions release workflow
+## GitHub Actions release workflows
 
-`.github/workflows/release-linux.yml`:
+This fork keeps four manually started workflows. None has a push, pull-request,
+tag or schedule trigger:
 
-1. `meta` job: resolves the version and the release tag once for both
-   architectures.
-2. `libuiohook` job: runs the compatibility build inside an Ubuntu 20.04 Docker
-   container (glibc 2.31), using the same
+- `release-linux.yml` — Linux x64/arm64 tar.gz, .deb, .rpm and .AppImage.
+- `release-macos.yml` — macOS x64/arm64 DMG only; the tar.gz is skipped.
+- `release-Windows.yml` — Windows x64/arm64 Setup .exe and Portable .zip.
+- `release.yml` — the multi-platform entry point. It calls the three platform
+  builders and publishes their packages as one GitHub Release.
+
+Each platform workflow can be run by itself from the Actions page. It uploads
+workflow artifacts and does not create a Release; each also accepts an optional
+`version` input. `release.yml` is the only publisher.
+
+`release.yml` has optional inputs:
+
+- `version`: empty uses `<Version>` from `Directory.Build.props`.
+- `release_tag`: empty generates `v<version>-build.<run_number>`.
+
+There is no push, tag or pull-request trigger: start the release manually. The
+publishing job checks that `main` still points at the workflow's commit. If a
+push moved main during the build, it fails instead of creating a release for a
+stale commit; run it again from the new main.
+
+`release-linux.yml`:
+
+1. `libuiohook` job: builds the compatibility libraries inside an Ubuntu 20.04
+   Docker container (glibc 2.31), using
    [`build/build-libuiohook.sh`](../build/build-libuiohook.sh), on x64 and arm64
-   runners, and uploads each architecture's four libraries.
-3. `package` job: runs on x64 and arm64 runners, downloads the matching libraries,
-   runs `build/build-linux.sh --uiohook-dir ... --version ...`, and uploads each
-   architecture's `dist/` files.
-4. `release` job: downloads both sets of packages and publishes them together as
-   one GitHub Release.
+   runners.
+2. `package` job: downloads the matching libraries, runs
+   `build/build-linux.sh --uiohook-dir ... --version ...`, and uploads each
+   architecture's Linux packages. Tests are not run.
 
-Triggers:
-
-- every push to `main`;
-- manual `workflow_dispatch`, with optional `version` and `release_tag` inputs.
-
-For a push to `main`, the release tag is generated as
-`v<version>-linux.<run_number>`; a manual run can supply its own tag. Tags
-matching upstream's `v*` tag releases are not handled by this workflow, so the
-upstream `release.yml` and the fork's Linux release pipeline do not race each
-other. The workflow builds `linux-x64` and `linux-arm64`.
-
-Only release-oriented workflows remain in this fork. `release.yml` runs for
-ordinary version tags (not the generated `v<version>-linux.<run>` tags) and builds
-the Windows and macOS release packages, using `portable.yml` for the Linux/macOS
-packages. `release-linux.yml` is the automatic Linux release on main pushes. The
-Windows ARM64 native and macOS ImageMagick helper workflows are manual-only. The
-upstream CI build/test workflow and issue/PR automation are not included.
+The platform packages are self-use builds. Linux packages have the glibc 2.31
+libuiohook, but optional bundled engines such as rhwp keep their upstream glibc
+requirements. Windows Setup.exe/Portable.zip are unsigned, and macOS DMGs are
+ad-hoc signed and not notarized.
 
 The `linux-arm64` package does not include the Unhwp library: upstream's Unhwp
 NuGet package has no arm64 binary, so HWP/HWPX to text, Markdown and HTML is not
 available in that artifact. The bundled rhwp and 7-Zip engines are still
 included (subject to their own glibc requirements).
 
-The packages are unsigned. The built app still embeds the upstream
-`FileeRepositoryUrl` and update public key from `Directory.Build.props`; the
-fork's releases are therefore not a self-update channel by default. Configure
-a fork repository URL and update-signing key separately if the built-in updater
-should follow this fork, or update through the package manager / GitHub Releases.
+The built app still embeds the upstream `FileeRepositoryUrl` and update public
+key from `Directory.Build.props`; the fork's releases are therefore not a
+self-update channel by default. Configure a fork repository URL and update-signing
+key separately if the built-in updater should follow this fork, or update through
+the package manager / GitHub Releases.

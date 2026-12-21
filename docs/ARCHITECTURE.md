@@ -863,8 +863,7 @@ applied by `WindowsPlatformServices.SetContextMenu` at start-up and whenever set
     then asks whether to delete the settings too (they stay by default).
   - Build: `pwsh build/build-explorer-menu.ps1` downloads a pinned Zig (SHA-256 checked) into `build/.cache`, compiles
     the DLL and packs the MSIX with `build/tools/make-explorer-package.cs` (Windows' own packaging API, no SDK).
-    Output: `build/.cache/explorer-menu`; the release workflow builds it for the tests, `build/build-installer.ps1` builds it into the
-    publish folder.
+    Output: `build/.cache/explorer-menu`; `build/build-installer.ps1` builds it into the publish folder.
 
 Debugging: `Get-AppxPackage Filee.ExplorerMenu` shows the registration (`InstallLocation` is the external location);
 `Get-AppPackageLog -ActivityID <id>` explains a failed deployment. To try a local build, copy
@@ -952,7 +951,7 @@ have no semibold) instead of the app's embedded Noto fonts.
   arrived and was refused is not fetched again from the other source. Linux and macOS files aren't on the mirror.
 - **Testing**: `Filee.Setup.Tests` runs installs, updates (also over a simulated 1.x installation) and uninstalls
   against `MemoryRegistry`, a fake `ISetupSystem` and scratch folders, and renders every page. `/SANDBOX=<folder>`
-  runs the real Setup with a registry file and all folders inside `<folder>`; `build-installer.ps1 -CheckOnly` (CI)
+  runs the real Setup with a registry file and all folders inside `<folder>`; `build-installer.ps1 -CheckOnly`
   installs, updates and uninstalls that way.
 
 ## Linux installer and updates

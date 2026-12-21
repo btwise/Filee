@@ -1,10 +1,10 @@
 # Checks a portable package the way a user gets it: verifies the archive checksum, unpacks it and runs the CLI,
 # rhwp and 7-Zip from it, including conversions through rhwp (TXT -> HWPX -> HWP -> PDF). On Linux it also loads
 # the X11 input hook back end (libuiohook-xrecord.so) to prove its libraries and glibc requirement resolve.
-# Used by .github/workflows/portable.yml on the build machine and on the oldest supported Ubuntu.
+# For local package checks; the current release workflows do not run it.
 #
-# In GitHub Actions it sets FILEE_SMOKE_APP (the desktop app, for build/smoke-launch-app.py) and FILEE_SMOKE_PACKAGE
-# (the unpacked package folder).
+# It sets FILEE_SMOKE_APP (the desktop app, for build/smoke-launch-app.py) and FILEE_SMOKE_PACKAGE (the unpacked
+# package folder).
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('linux-x64', 'linux-arm64', 'osx-x64', 'osx-arm64')][string]$Runtime,

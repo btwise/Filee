@@ -1,0 +1,66 @@
+# Builds x64 and arm64 Windows installers and portable zips in this fork.
+# build/build-installer.ps1 publishes the app, builds the Explorer menu
+# extension, fetches the bundled engines and creates the Setup .exe, the
+# portable zip and the checksum file directly. The builds are unsigned, because
+# these are self-use packages.
+#
+# Run it manually, or call it from release.yml. release.yml resolves the version
+# and publishes all platforms together. There is no push or PR trigger.
+name: Release Windows
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: false
+        default: ''
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Package version (empty uses Directory.Build.props)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: packages (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            rid: win-x64
+            arch: x64
+          - runner: windows-11-arm
+            rid: win-arm64
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Fonts
+        run: ./build/fetch-fonts.ps1
+
+      - name: Build installer and portable zip
+        env:
+          PACKAGE_VERSION: ${{ inputs.version }}
+        run: ./build/build-installer.ps1 -Version "$env:PACKAGE_VERSION" -Runtime '${{ matrix.rid }}' -Portable
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-packages-${{ matrix.arch }}
+          path: Releases/*
+          if-no-files-found: error

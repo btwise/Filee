@@ -35,10 +35,9 @@
 
   Windows on ARM64 (-Runtime win-arm64): rhwp and 7-Zip are ARM64 builds, and "unhwp" is Unhwp's ARM64 library
   (unhwp\unhwp.dll; the build passes it to dotnet with -p:UnhwpNativeLibrary, see build-installer.ps1). rhwp and Unhwp
-  have no ARM64 release: .github/workflows/windows-arm64-native.yml builds them from the pinned sources
-  (build/build-native.py), the files are hosted on dl.filee.sh and pinned below ($arm64Pins). Both link the C runtime
-  statically, so nothing gets the Microsoft C++ runtime DLLs. Every other engine is the x64 download, which Windows 11
-  on ARM runs under emulation.
+  have no ARM64 release: build/build-native.py builds them from the pinned sources on a Windows ARM64 runner, the
+  files are hosted on dl.filee.sh and pinned below ($arm64Pins). Both link the C runtime statically, so nothing gets
+  the Microsoft C++ runtime DLLs. Every other engine is the x64 download, which Windows 11 on ARM runs under emulation.
 
 .PARAMETER Destination
   Target "engines" folder. Default: <repo>/engines (picked up automatically by debug builds).
@@ -139,7 +138,7 @@ function Get-Engine([string]$name, [switch]$X64) {
     if ($Runtime -eq 'win-arm64' -and -not $X64 -and $arm64Pins.Contains($name)) {
         $info = $arm64Pins[$name]
         if ($info.Sha256 -notmatch '^[0-9a-fA-F]{64}$') {
-            throw "$name for win-arm64 is not pinned yet. Run the ""Windows ARM64 native"" workflow (.github/workflows/windows-arm64-native.yml), host its file at $($info.Url) and set its SHA-256 in build/fetch-engines.ps1 (`$arm64Pins)."
+            throw "$name for win-arm64 is not pinned yet. Build it on a Windows ARM64 runner with build/build-native.py, host its file at $($info.Url) and set its SHA-256 in build/fetch-engines.ps1 (`$arm64Pins)."
         }
     }
     $file = Join-Path $cache ([Uri]::UnescapeDataString(($info.Url -split '/')[-1]))

@@ -187,7 +187,7 @@ To bump a version, change `url`, `sha256` and `size` in engines.json together, r
 `pwsh build/fetch-engines.ps1`, test, and update `THIRD-PARTY-NOTICES.md`. Then run `pwsh build/mirror-engines.ps1` so Filee's mirror has the
 new file: when a pinned URL stops working, the app and `fetch-engines.ps1` take the file from
 `https://dl.filee.sh/engines/<sha256>/<file name>` (Cloudflare R2, bucket `filee-downloads`) and check the same SHA-256. For rhwp, also update `RHWP_VERSION`,
-`RHWP_COMMIT` and `RUST_TOOLCHAIN` in `build/build-native.py` (see below); CI fails until they match. The Windows
+`RHWP_COMMIT` and `RUST_TOOLCHAIN` in `build/build-native.py` (see below); `build/build-native.py check` fails until they match. The Windows
 ARM64 builds of rhwp and Unhwp need a new build and pin too (see [Windows on ARM64](#windows-on-arm64)).
 LibreOffice is pinned to its permanent archive, `downloadarchive.documentfoundation.org/libreoffice/old/<build>/`, where
 `<build>` is the full build number (26.2.6.3): `download.documentfoundation.org/libreoffice/stable/` drops a version as
@@ -196,8 +196,11 @@ archive is the same one, so its `sha256` and `size` stay; check them against the
 
 ## Linux builds for older glibc
 
+This fork's release workflows use the engine binaries pinned in `engines.json` and do not run the upstream native
+source-build or smoke-test jobs. The build-native steps below remain available for manual use.
+
 Linux packages run on Ubuntu 22.04 (glibc 2.35). rhwp's Linux release is linked on Ubuntu 24.04 (needs glibc 2.39).
-The `linux-native` job of `.github/workflows/portable.yml` builds it from its pinned, unmodified source on Ubuntu 22.04
+The upstream `linux-native` job builds it from its pinned, unmodified source on Ubuntu 22.04
 (x64 and arm64) with `build/build-native.py`:
 
 - `rhwp`: `cargo build --release --locked --bin rhwp` at the tag's commit with its pinned Rust toolchain, in the
@@ -223,6 +226,9 @@ macOS 14; Windows has the newer one.
 
 ## Windows on ARM64
 
+This fork's `release-Windows.yml` uses the pinned ARM64 engine files; the Windows ARM64 native helper workflow is not
+included and the native builds are made manually with `build/build-native.py` when a pin changes.
+
 `build/build-installer.ps1 -Runtime win-arm64` builds `Filee-<version>-win-arm64-Setup.exe` (and `-Portable.zip`): the
 app, the command line and Setup for win-arm64, the Explorer menu DLL for ARM64 (`build-explorer-menu.ps1
 -Architecture arm64`, packaged as `arm64`), and ARM64 builds of the bundled engines (`fetch-engines.ps1 -Runtime
@@ -233,10 +239,10 @@ that signs the release): the x64 downloads, without the packages the ARM64 app h
 
 - **7-Zip**: the official ARM64 installer of the version engines.json pins, a 7z self-extracting archive unpacked by
   the x64 7-Zip (Windows' `tar.exe` can't undo its ARM64 executable filter).
-- **rhwp** and **Unhwp's library** have no ARM64 release. `.github/workflows/windows-arm64-native.yml` (run it from the
-  Actions tab once per version) builds them on a Windows ARM64 runner with `build/build-native.py`, from the same
-  pinned commits as above, with the C runtime linked statically (`+crt-static`): they import no Visual C++ runtime DLL,
-  so the ARM64 build ships none. Its artifact is hosted on dl.filee.sh and pinned by SHA-256 in `$arm64Pins` of
+- **rhwp** and **Unhwp's library** have no ARM64 release. Build them on a Windows ARM64 runner with
+  `build/build-native.py` once per version, from the same pinned commits as above, with the C runtime linked
+  statically (`+crt-static`): they import no Visual C++ runtime DLL, so the ARM64 build ships none. Their artifact is
+  hosted on dl.filee.sh and pinned by SHA-256 in `$arm64Pins` of
   `build/fetch-engines.ps1`; until a pin is filled in, a win-arm64 build stops and says so. `unhwp.dll` goes next to
   `Filee.exe` through the build (`-p:UnhwpNativeLibrary`).
 

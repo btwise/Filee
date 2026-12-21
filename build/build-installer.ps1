@@ -28,7 +28,7 @@
 
 .PARAMETER CheckOnly
   Builds Setup around a stub app (fast compression) and runs it in a sandbox: install, update and uninstall into a
-  scratch folder with its own registry file, nothing on the PC is touched (CI).
+    scratch folder with its own registry file, nothing on the PC is touched.
 
 .EXAMPLE
   pwsh build/build-installer.ps1
@@ -63,6 +63,7 @@ function Invoke-Checked([string]$what, [scriptblock]$command) {
 if (-not $Version) {
     $Version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props'))).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 }
+$Version = $Version.TrimStart('v')
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 $OutputDir = (Resolve-Path $OutputDir).Path
 

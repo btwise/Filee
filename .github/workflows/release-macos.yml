@@ -1,0 +1,71 @@
+# Builds x64 and arm64 macOS disk images in this fork. Only the .dmg and its
+# checksum are produced; the tar.gz is intentionally skipped. The app is ad-hoc
+# signed and the image is not notarized, because these are self-use builds.
+#
+# Run it manually, or call it from release.yml. release.yml resolves the version
+# and publishes all platforms together. There is no push or PR trigger.
+name: Release macOS
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: false
+        default: ''
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Package version (empty uses Directory.Build.props)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    name: DMG (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            rid: osx-arm64
+          - runner: macos-15-intel
+            rid: osx-x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Disk image tool
+        run: python3 -m pip install -r installer/macos/dmg/requirements.txt
+
+      # build-portable.ps1 publishes the app, fetches fonts, bundled engines and
+      # the pinned Magick.Native libraries, ad-hoc signs the app bundle and builds
+      # the DMG. -DmgOnly skips the tar.gz archive.
+      - name: Build DMG
+        env:
+          PACKAGE_VERSION: ${{ inputs.version }}
+        run: ./build/build-portable.ps1 -Runtime '${{ matrix.rid }}' -Version "$env:PACKAGE_VERSION" -DmgOnly
+
+      - name: Upload DMG
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-dmg-${{ matrix.rid }}
+          path: |
+            Releases/*-${{ matrix.rid }}.dmg
+            Releases/*-${{ matrix.rid }}-SHA256SUMS.txt
+          if-no-files-found: error

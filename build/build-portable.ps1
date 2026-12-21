@@ -1,7 +1,8 @@
 # Builds the Linux or macOS portable package (tar.gz + SHA256SUMS) on its own operating system. macOS also gets a
 # disk image (the signed Filee.app next to an Applications link, to drag it there, on the background and window
 # layout of installer/macos/dmg, built with dmgbuild, pinned in installer/macos/dmg/requirements.txt). The image
-# itself is not signed, and neither it nor the app is notarized here.
+# itself is not signed, and neither it nor the app is notarized here. -DmgOnly (macOS only) skips the tar.gz and
+# writes only the disk image and its checksum file.
 #
 # Linux packages must run on Ubuntu 22.04 (glibc 2.35). rhwp's Linux release needs a newer glibc, so CI builds it from
 # source on Ubuntu 22.04 (build/build-native.py) and passes it in:
@@ -21,12 +22,12 @@
 #
 # macOS packages must run on macOS 13 (LSMinimumSystemVersion). Magick.NET's own macOS ImageMagick library needs a
 # newer macOS, and Magick.NET 15 has none for Intel Macs, so the same Magick.Native release built for macOS 13
-# (.github/workflows/magick-native-macos.yml, pinned in build/fetch-magick-native.ps1) replaces it on Apple silicon and
-# is added on Intel. Every Mach-O file is then checked against LSMinimumSystemVersion (build/check-macho-minos.py)
-# before signing.
+# (pinned in build/fetch-magick-native.ps1) replaces it on Apple silicon and is added on Intel. Every Mach-O file is
+# then checked against LSMinimumSystemVersion (build/check-macho-minos.py) before signing.
 [CmdletBinding()]
 param(
     [ValidateSet('linux-x64', 'linux-arm64', 'osx-x64', 'osx-arm64')][string]$Runtime,
+    [switch]$DmgOnly,
     [string]$Version,
     [string]$OutputDir = (Join-Path $PSScriptRoot '../Releases'),
     [string]$SigningIdentity = '-',
@@ -45,6 +46,9 @@ if (-not $Runtime) {
 }
 if (($Runtime.StartsWith('osx-') -and -not $IsMacOS) -or ($Runtime.StartsWith('linux-') -and -not $IsLinux)) {
     throw "Build $Runtime on its native operating system."
+}
+if ($DmgOnly -and -not $Runtime.StartsWith('osx-')) {
+    throw '-DmgOnly is for macOS packages.'
 }
 if ($Runtime.StartsWith('osx-')) {
     python3 -c 'import dmgbuild' 2>$null
@@ -109,8 +113,12 @@ $OutputDir = (Resolve-Path -LiteralPath $OutputDir).Path
 $archive = Join-Path $OutputDir "$packageName.tar.gz"
 $diskImage = Join-Path $OutputDir "$packageName.dmg"
 $sums = Join-Path $OutputDir "$packageName-SHA256SUMS.txt"
-if ((Test-Path -LiteralPath $archive) -or (Test-Path -LiteralPath $sums) -or (Test-Path -LiteralPath $diskImage)) {
-    throw "Package $packageName already exists. Use another output folder or version."
+$outputs = @($sums, $diskImage)
+if (-not $DmgOnly) { $outputs += $archive }
+foreach ($outputPath in $outputs) {
+    if (Test-Path -LiteralPath $outputPath) {
+        throw "Package $packageName already exists. Use another output folder or version."
+    }
 }
 $stage = Join-Path $root ('build/.cache/portable/' + [Guid]::NewGuid().ToString('N'))
 $package = Join-Path $stage $packageName
@@ -250,10 +258,13 @@ else {
 Invoke-Checked 'Installer permissions' { chmod +x (Join-Path $package 'install.sh') (Join-Path $package 'uninstall.sh') }
 # Keep the marker outside the signed macOS bundle. The install scripts keep installed copies separate.
 New-Item -ItemType File -Path (Join-Path $package 'filee.portable') | Out-Null
-$temporaryArchive = "$archive.$([Guid]::NewGuid().ToString('N')).partial"
-Invoke-Checked 'Create tar.gz' { tar -czf $temporaryArchive -C $stage $packageName }
-Move-Item -LiteralPath $temporaryArchive -Destination $archive
-$packages = @($archive)
+$packages = @()
+if (-not $DmgOnly) {
+    $temporaryArchive = "$archive.$([Guid]::NewGuid().ToString('N')).partial"
+    Invoke-Checked 'Create tar.gz' { tar -czf $temporaryArchive -C $stage $packageName }
+    Move-Item -LiteralPath $temporaryArchive -Destination $archive
+    $packages += $archive
+}
 if ($Runtime.StartsWith('osx-')) {
     # The same signed Filee.app, next to a link to /Applications to drag it onto, on the background and window
     # layout of installer/macos/dmg/settings.py. dmgbuild copies the app with ditto, which keeps the signature's

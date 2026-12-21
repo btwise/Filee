@@ -3,7 +3,7 @@
 second start hands over to it (macOS) and that `filee --quit` ends it cleanly. On Linux it runs under Xvfb in an X11
 session and fails when the app logged that the X11 input hook back end could not be loaded.
 
-Used by .github/workflows/portable.yml. Screenshots and the startup log go to $RUNNER_TEMP.
+For local package checks. Screenshots and the startup log go to $RUNNER_TEMP.
 """
 
 import os

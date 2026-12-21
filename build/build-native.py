@@ -2,15 +2,15 @@
 """Builds the Rust native pieces of Filee's packages that upstream doesn't build for a platform Filee supports.
 
 Linux packages must start on Ubuntu 22.04 (glibc 2.35). The rhwp CLI (HWP/HWPX -> PDF) release binary is linked on
-Ubuntu 24.04 (GLIBC_2.39), so CI builds it from its pinned source on Ubuntu 22.04 and build/build-portable.ps1 puts it
-into the package. Unhwp's NuGet package has no native library for linux-arm64, so the same job builds that on
-Ubuntu 22.04 ARM64 too. SharpHook's native libraries (libuiohook) come from its NuGet package: from 8.0.1 on they need
-glibc 2.34 at most.
+Ubuntu 24.04 (GLIBC_2.39), so the upstream build compiles it from its pinned source on Ubuntu 22.04 and
+build/build-portable.ps1 puts it into the package. Unhwp's NuGet package has no native library for linux-arm64, so the
+same source build can produce that on Ubuntu 22.04 ARM64 too. SharpHook's native libraries (libuiohook) come from its
+NuGet package: from 8.0.1 on they need glibc 2.34 at most.
 
-Windows on ARM64: rhwp has no ARM64 release and Unhwp's NuGet package no win-arm64 library. They are built on a
-Windows ARM64 runner (.github/workflows/windows-arm64-native.yml), hosted on dl.filee.sh and pinned by SHA-256 in
-build/fetch-engines.ps1. Both link the C runtime statically (+crt-static): they import no Visual C++ runtime DLL, so
-no ARM64 copy of it has to ship next to them.
+Windows on ARM64: rhwp has no ARM64 release and Unhwp's NuGet package no win-arm64 library. Build them on a Windows
+ARM64 runner with this script, host the files on dl.filee.sh and pin them by SHA-256 in build/fetch-engines.ps1. Both
+link the C runtime statically (+crt-static): they import no Visual C++ runtime DLL, so no ARM64 copy of it has to ship
+next to them.
 
 Subcommands:
   check                     verify the pins below still match engines.json and Directory.Packages.props

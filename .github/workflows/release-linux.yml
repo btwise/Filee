@@ -1,78 +1,35 @@
-# Builds x64 and arm64 Linux packages in this fork and publishes them as GitHub
-# Releases.
+# Builds x64 and arm64 Linux packages in this fork. It uploads workflow
+# artifacts and does not create or publish a GitHub Release.
 #
-# Triggered by every push to main and by manual "Run workflow". main pushes get a
-# unique release tag v<version>-linux.<run number>; a manual run can pass a
-# version and/or an existing tag. Tags pushed for upstream's release.yml are
-# intentionally not handled here, so the two release pipelines do not race.
+# Run it manually, or call it from release.yml. release.yml resolves the version
+# and publishes all platforms together. There is no push or PR trigger.
 #
 # Filee is built on Ubuntu 24.04 runners, but SharpHook's NuGet libuiohook needs
 # glibc 2.34 (upstream's Linux package baseline is glibc 2.35). Kylin V10 SP1
 # still has glibc 2.31, so a separate job builds Filee's patched libuiohook inside
 # Ubuntu 20.04 (glibc 2.31) for each architecture. The package job injects those
 # libraries into the publish output before making the tar.gz, .deb, .rpm and
-# .AppImage. A final release job publishes both architectures together.
+# .AppImage.
 name: Release Linux
 
 on:
-  push:
-    branches: [main]
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: false
+        default: ''
   workflow_dispatch:
     inputs:
       version:
         description: 'Package version (empty uses Directory.Build.props)'
         required: false
         type: string
-      release_tag:
-        description: 'Existing release tag to publish/update (empty generates v<version>-linux.<run number>)'
-        required: false
-        type: string
 
 permissions:
-  contents: write
-
-concurrency:
-  group: release-linux-${{ github.ref }}
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  meta:
-    name: Version and release tag
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      version: ${{ steps.meta.outputs.version }}
-      tag: ${{ steps.meta.outputs.tag }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Resolve version and release tag
-        id: meta
-        shell: bash
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-          INPUT_TAG: ${{ inputs.release_tag }}
-        run: |
-          set -euo pipefail
-          version="${INPUT_VERSION:-}"
-          version="${version#v}"
-          if [ -z "$version" ]; then
-            version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n 1 | tr -d '\r')"
-          fi
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]; then
-            echo "::error::Invalid version: $version"
-            exit 1
-          fi
-          tag="${INPUT_TAG:-v${version}-linux.${GITHUB_RUN_NUMBER}}"
-          if ! git check-ref-format "refs/tags/$tag"; then
-            echo "::error::Invalid release tag: $tag"
-            exit 1
-          fi
-          {
-            echo "version=$version"
-            echo "tag=$tag"
-          } >> "$GITHUB_OUTPUT"
-
   libuiohook:
     name: libuiohook for glibc 2.31 (${{ matrix.rid }})
     strategy:
@@ -122,7 +79,7 @@ jobs:
 
   package:
     name: packages (${{ matrix.rid }})
-    needs: [meta, libuiohook]
+    needs: libuiohook
     strategy:
       fail-fast: false
       matrix:
@@ -155,7 +112,7 @@ jobs:
       # packages dist/. Tests are not run in this workflow.
       - name: Build Linux packages
         env:
-          PACKAGE_VERSION: ${{ needs.meta.outputs.version }}
+          PACKAGE_VERSION: ${{ inputs.version }}
           UIOHOOK_DIR: ${{ runner.temp }}/libuiohook
         run: ./build/build-linux.sh --version "$PACKAGE_VERSION" --uiohook-dir "$UIOHOOK_DIR"
 
@@ -165,55 +122,3 @@ jobs:
           name: linux-packages-${{ matrix.rid }}
           path: dist/*
           if-no-files-found: error
-
-  release:
-    name: Publish GitHub release
-    needs: [meta, package]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - name: Download x64 packages
-        uses: actions/download-artifact@v8
-        with:
-          name: linux-packages-linux-x64
-          path: dist
-
-      - name: Download arm64 packages
-        uses: actions/download-artifact@v8
-        with:
-          name: linux-packages-linux-arm64
-          path: dist
-
-      - name: Publish GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          VERSION: ${{ needs.meta.outputs.version }}
-          TAG: ${{ needs.meta.outputs.tag }}
-        run: |
-          set -euo pipefail
-          notes="$(mktemp)"
-          cat > "$notes" <<EOF
-          Automated Linux build from commit $GITHUB_SHA.
-
-          Packages in this release:
-          - Filee-$VERSION-linux-x64.tar.gz / .deb / .rpm / .AppImage
-          - Filee-$VERSION-linux-arm64.tar.gz / .deb / .rpm / .AppImage
-          - SHA256SUMS files for each architecture
-
-          The gesture input hook (libuiohook) is Filee's compatibility build for
-          glibc 2.31 (Kylin V10 SP1) on both architectures. Other bundled native
-          engines, such as rhwp, keep their upstream glibc requirements.
-          The arm64 package does not include the Unhwp library: upstream has no
-          arm64 Unhwp binary, so HWP/HWPX to text, Markdown and HTML is not
-          available in the arm64 artifact.
-          EOF
-          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --repo "$REPO" --clobber
-          else
-            gh release create "$TAG" dist/* \
-              --repo "$REPO" \
-              --target "$GITHUB_SHA" \
-              --title "Filee $VERSION Linux x64 + arm64 (build $GITHUB_RUN_NUMBER)" \
-              --notes-file "$notes"
-          fi

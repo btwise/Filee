@@ -53,19 +53,19 @@ install/uninstall scripts. `Filee-<version>-<rid>-SHA256SUMS.txt` verifies the a
 `com.filee.app` and a development ad-hoc signature by default; public distribution still needs Developer ID signing
 and notarization. `-SigningIdentity` can supply a signing identity, but does not perform notarization.
 
-Linux release packages must run on Ubuntu 22.04 (glibc 2.35). The release pipeline builds rhwp from source on Ubuntu 22.04
-(`build/build-native.py`) and passes it with `-RhwpOverride` (and on ARM64 Unhwp's library with `-UnhwpOverride`); a
-local package without it needs the glibc of the machine that built it. Check a package with
+This fork's Linux packages are built on Ubuntu 24.04 and must run on Ubuntu 22.04 (glibc 2.35) or newer. The
+`release-linux.yml` builder builds `libuiohook` on Ubuntu 20.04 for glibc 2.31 and packages the engines pinned in
+`src/Filee.Engines/Infrastructure/engines.json`; optional engines can still need a newer glibc. A local package
+without those overrides needs the glibc of the machine that built it. Check a package with
 `python3 build/check-elf-glibc.py --max 2.35 <unpacked package>`. See [docs/ENGINES.md](docs/ENGINES.md#linux-builds-for-older-glibc).
 
 For this fork's one-command Linux build, run `./build/build-linux.sh` on the Linux machine. It installs missing
 build and packaging tools, locates or installs .NET 10 and PowerShell 7, builds the patched `libuiohook` for glibc
 2.31 (Kylin V10 SP1), runs `build-portable.ps1`, and writes `.deb`, `.rpm`, `.tar.gz` and `.AppImage` files plus a
-checksum file to `dist/`. The official `portable.yml` workflow still uses the upstream glibc 2.35 target; the
-fork-specific `.github/workflows/release-linux.yml` builds `libuiohook` inside Ubuntu 20.04 and passes it to the
-package build with `--uiohook-dir`. The main app and the input hook start on glibc 2.31, but bundled optional engines
-such as rhwp and Unhwp still have their own (newer) glibc requirements unless they are rebuilt for 2.31 too. See
-[docs/LINUX-BUILD.md](docs/LINUX-BUILD.md).
+checksum file to `dist/`. The fork-specific `.github/workflows/release-linux.yml` builds `libuiohook` inside Ubuntu
+20.04 and passes it to the package build with `--uiohook-dir`; the manual `release.yml` calls it. The main app and
+the input hook start on glibc 2.31, but bundled optional engines such as rhwp and Unhwp still have their own (newer)
+glibc requirements unless they are rebuilt for 2.31 too. See [docs/LINUX-BUILD.md](docs/LINUX-BUILD.md).
 
 - **Linux:** drag gestures require X11 by default. Install the Avalonia desktop dependencies (fontconfig, FreeType, X11,
   Xrandr, Xi, Xtst, Xt, XkbCommon, ICE and SM) and CJK fonts for document comparisons. File actions are installed for
@@ -86,11 +86,10 @@ such as rhwp and Unhwp still have their own (newer) glibc requirements unless th
   The macOS LibreOffice package does not include H2Orestart; native rhwp/Unhwp provide the supported HWP routes.
   Use Settings > Engines to inspect actual availability before comparing formats.
 
-The reusable `portable.yml` workflow builds and tests all four targets and starts the Linux packages on Ubuntu 22.04.
-Native platform tests skip on other OSes.
-Before releasing a port's packages, verify the installed package, CLI conversion, Finder/Thunar selection with Unicode
-and spaced paths, drag and keyboard gestures, permissions denied/granted, Retina/scaling, tray, login startup,
-engine downloads, watch folders, and uninstall. Automated GUI startup alone does not validate these interactions.
+The platform release workflows build packages without running the test suite; `release.yml` calls them and publishes
+the result. Before releasing a port's packages, verify the installed package, CLI conversion, Finder/Thunar selection
+with Unicode and spaced paths, drag and keyboard gestures, permissions denied/granted, Retina/scaling, tray, login
+startup, engine downloads, watch folders, and uninstall.
 
 The website lives in the adjacent `../filee-web` repository. Its downloads must match real release assets and
 keep macOS marked as a preview until it is notarized.
@@ -137,41 +136,18 @@ Write the PR title and description in English so reviewers and future contributo
 
 ## Releasing (maintainers)
 
-Bump `<Version>` in `Directory.Build.props`, merge, then push a tag `vX.Y.Z`. `.github/workflows/release.yml` runs the
-tests and `build/build-installer.ps1 -Portable`: it publishes the app (`-p:FileeRelease=true`, which lets it register
-Explorer and startup entries), adds the Explorer menu extension and the bundled rhwp and 7-Zip, compiles
-`src/Filee.Setup` (Filee's own installer) and appends the app to it, for x64 and, on a Windows 11 ARM64 runner, for
-Windows on ARM64 (`-Runtime win-arm64`). It keeps both tested Windows builds unsigned (the artifacts
-`windows-unsigned` and `windows-arm64-unsigned`) and then drafts the release with the Linux and macOS packages and
-release notes generated from the merged pull requests.
+Bump `<Version>` in `Directory.Build.props`, merge to main, then open Actions > **Release** and run the workflow
+manually. The workflows have no push, tag or pull-request triggers. `release.yml` resolves the version and tag (both
+inputs are optional; an empty tag becomes `v<version>-build.<run number>`), calls the Linux, macOS and Windows
+platform builders, and publishes one GitHub Release with x64 and arm64 packages:
 
-Then, on a PC signed in to SimplySign Desktop (Certum's cloud certificate; its key needs the phone app's token), sign
-the Windows files and add them to the draft:
+- Linux: tar.gz, deb, rpm and AppImage.
+- macOS: DMG only, ad-hoc signed and not notarized.
+- Windows: Setup.exe and Portable.zip, unsigned.
 
-```
-pwsh build/sign-release.ps1 -Version X.Y.Z -CertificateThumbprint <sha1> -UpdateKey <private key file>
-```
-
-It signs every unsigned program in both builds and their Setup programs, packs and signs `Filee-X.Y.Z-win-Setup.exe`
-and `Filee-X.Y.Z-win-arm64-Setup.exe`, zips the portable copies, checks the signed x64 Setup in a sandbox install (and
-the ARM64 one too on an ARM64 PC; on an x64 PC it checks the ARM64 signatures without running it) and uploads the
-files with their SHA-256 sums, all in one `Filee-X.Y.Z-SHA256SUMS.txt` (Filee 2.4.0 and older would take a separate
-ARM64 sums file for theirs, and fail to update; the script refuses to publish a draft that has one). It signs
-every `SHA256SUMS` file of the release (Windows, Linux and macOS) with Filee's update key and uploads the `.sig` files
-next to them (`build/sign-checksums.ps1`; it asks for the key's passphrase once). It also copies the Windows files to
-the download mirror `https://dl.filee.sh/X.Y.Z/` (Cloudflare R2; needs `npx wrangler login` once), which the
-Microsoft Store listing points at because GitHub's download links redirect, and which the in-app updater falls back to
-when GitHub doesn't hand out a file (#1593): keep the file names as they are on the release. Look over the draft and publish it (or pass
-`-Publish`). `build/sign-windows.ps1` signs any folder or file on its own.
-
-The update key is made once with `pwsh build/new-update-key.ps1 -PrivateKeyPath <file outside the repository>`. Its
-public half goes into `FileeUpdatePublicKey` in `Directory.Build.props`; official builds (`-p:FileeRelease=true`)
-then refuse an update whose checksum file isn't signed with it, so `sign-release.ps1` stops without `-UpdateKey` (or
-`FILEE_UPDATE_KEY`) and won't publish a draft with an unsigned checksum file. Keep the private key and a backup off
-the repository: copies that carry the public key can only be updated with releases signed by it.
-`FileeExpectedPublisher` and `FileeExpectedIssuer` name the code signing certificate the Windows installer must be
-signed with; before a renewed certificate comes from another certificate authority, release a build that lists both
-issuers.
+The platform workflows can also be run on their own from the Actions page; they only upload workflow artifacts. These
+self-use builds do not use the upstream signing flow (`build/sign-release.ps1`, `sign-windows.ps1` and the update
+key).
 
 ### "What's new" slides for a release
 
