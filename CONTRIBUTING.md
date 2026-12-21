@@ -58,6 +58,15 @@ Linux release packages must run on Ubuntu 22.04 (glibc 2.35). CI builds rhwp fro
 local package without it needs the glibc of the machine that built it. Check a package with
 `python3 build/check-elf-glibc.py --max 2.35 <unpacked package>`. See [docs/ENGINES.md](docs/ENGINES.md#linux-builds-for-older-glibc).
 
+For this fork's one-command Linux build, run `./build/build-linux.sh` on the Linux machine. It installs missing
+build and packaging tools, locates or installs .NET 10 and PowerShell 7, builds the patched `libuiohook` for glibc
+2.31 (Kylin V10 SP1), runs `build-portable.ps1`, and writes `.deb`, `.rpm`, `.tar.gz` and `.AppImage` files plus a
+checksum file to `dist/`. The official `portable.yml` workflow still uses the upstream glibc 2.35 target; the
+fork-specific `.github/workflows/release-linux.yml` builds `libuiohook` inside Ubuntu 20.04 and passes it to the
+package build with `--uiohook-dir`. The main app and the input hook start on glibc 2.31, but bundled optional engines
+such as rhwp and Unhwp still have their own (newer) glibc requirements unless they are rebuilt for 2.31 too. See
+[docs/LINUX-BUILD.md](docs/LINUX-BUILD.md).
+
 - **Linux:** drag gestures require X11 by default. Install the Avalonia desktop dependencies (fontconfig, FreeType, X11,
   Xrandr, Xi, Xtst, Xt, XkbCommon, ICE and SM) and CJK fonts for document comparisons. File actions are installed for
   Thunar, Nautilus, Nemo, Dolphin and Flea (in Flea, unhide "Run script" in its menu settings to show the action). The first enabled keyboard shortcut uses Thunar's native custom action;

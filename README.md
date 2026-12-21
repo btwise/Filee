@@ -105,6 +105,7 @@ winget install KnifeLemon.Filee
 - **Linux x64/ARM64** (Ubuntu 22.04+): unpack the package and run `./install.sh` (no root, needs Python 3).
   - Drag gestures need X11.
     On Wayland, use the drop zone and the file manager's right-click menu.
+  - This fork also builds `.deb`, `.rpm` and `.AppImage` packages in `dist/`; see [Linux build and packaging](docs/LINUX-BUILD.md).
 
 Portable releases keep their data beside the app; see [portable mode](docs/PORTABLE.md).
 
@@ -229,6 +230,9 @@ dotnet test
 ```
 
 [Architecture](docs/ARCHITECTURE.md) · [Engines](docs/ENGINES.md) · [Adding a converter](docs/ADDING-A-CONVERTER.md) · [Adding a language](docs/ADDING-A-LANGUAGE.md) · [Contributing](CONTRIBUTING.md)
+
+For a one-command Linux build that produces `.deb`, `.rpm`, `.tar.gz` and `.AppImage` packages in `dist/`, and for the
+glibc 2.31 libuiohook compatibility build, see [Linux build and packaging](docs/LINUX-BUILD.md).
 
 Pull requests are welcome.
 If Filee saves you some clicks, a ⭐ helps other people find it.

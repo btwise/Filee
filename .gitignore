@@ -4,10 +4,15 @@ obj/
 artifacts/
 publish/
 Releases/
+dist/
 
 # Downloaded conversion engines (see build/fetch-engines.ps1)
 engines/
 build/.cache/
+
+# Python bytecode from build scripts
+__pycache__/
+*.pyc
 
 # IDE
 .vs/
