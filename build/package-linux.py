@@ -451,6 +451,11 @@ def appimagetool_executable(tool, work):
 
 
 def build_appimage(package_root, work, output, version, rid, supplied_tool):
+    if shutil.which("desktop-file-validate") is None:
+        raise RuntimeError(
+            "desktop-file-validate is required to build an AppImage; "
+            "install desktop-file-utils or run build/build-linux.sh."
+        )
     appdir = work / "AppDir"
     copy_app(package_root, appdir)
 

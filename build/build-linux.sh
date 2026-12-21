@@ -160,6 +160,7 @@ case "$package_manager" in
             libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-dev libinput-dev libudev-dev libwayland-dev wayland-protocols)
         deb_packages=(dpkg-dev)
         rpm_packages=(rpm)
+        appimage_packages=(desktop-file-utils)
         ;;
     dnf|yum)
         base_packages=(ca-certificates curl python3 tar gzip xz)
@@ -168,6 +169,7 @@ case "$package_manager" in
             libudev-devel wayland-devel wayland-protocols-devel)
         deb_packages=(dpkg)
         rpm_packages=(rpm-build)
+        appimage_packages=(desktop-file-utils)
         ;;
     pacman)
         base_packages=(ca-certificates curl python tar gzip xz)
@@ -175,12 +177,14 @@ case "$package_manager" in
             libxkbcommon-x11 libinput libudev wayland wayland-protocols)
         deb_packages=(dpkg)
         rpm_packages=(rpm-tools)
+        appimage_packages=(desktop-file-utils)
         ;;
     *)
         base_packages=()
         uiohook_packages=()
         deb_packages=()
         rpm_packages=()
+        appimage_packages=()
         ;;
 esac
 
@@ -369,6 +373,9 @@ if has_format deb && ! command -v dpkg-deb >/dev/null 2>&1; then
 fi
 if has_format rpm && ! command -v rpmbuild >/dev/null 2>&1; then
     install_packages "RPM package tools" "${rpm_packages[@]}"
+fi
+if has_format appimage && ! command -v desktop-file-validate >/dev/null 2>&1; then
+    install_packages "AppImage desktop-file tools" "${appimage_packages[@]}"
 fi
 
 mkdir -p "$repo/build/.cache"
