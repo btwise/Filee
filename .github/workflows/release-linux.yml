@@ -58,8 +58,19 @@ jobs:
             ubuntu:20.04 \
             bash -euo pipefail -c '
               export DEBIAN_FRONTEND=noninteractive
-              apt-get update
-              apt-get install -y --no-install-recommends \
+              retry_apt() {
+                local attempt
+                for attempt in 1 2 3 4 5; do
+                  if apt-get -o Acquire::Retries=4 -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=60 "$@"; then
+                    return 0
+                  fi
+                  echo "apt-get $* failed (attempt $attempt); retrying..."
+                  sleep $((attempt * 10))
+                done
+                return 1
+              }
+              retry_apt update
+              retry_apt install -y --no-install-recommends \
                 ca-certificates build-essential cmake pkg-config python3 \
                 libx11-dev libxtst-dev libxt-dev libxrandr-dev libx11-xcb-dev \
                 libxkbcommon-dev libxkbcommon-x11-dev libinput-dev libudev-dev \
