@@ -863,7 +863,7 @@ applied by `WindowsPlatformServices.SetContextMenu` at start-up and whenever set
     then asks whether to delete the settings too (they stay by default).
   - Build: `pwsh build/build-explorer-menu.ps1` downloads a pinned Zig (SHA-256 checked) into `build/.cache`, compiles
     the DLL and packs the MSIX with `build/tools/make-explorer-package.cs` (Windows' own packaging API, no SDK).
-    Output: `build/.cache/explorer-menu`; CI builds it for the tests, `build/build-installer.ps1` builds it into the
+    Output: `build/.cache/explorer-menu`; the release workflow builds it for the tests, `build/build-installer.ps1` builds it into the
     publish folder.
 
 Debugging: `Get-AppxPackage Filee.ExplorerMenu` shows the registration (`InstallLocation` is the external location);

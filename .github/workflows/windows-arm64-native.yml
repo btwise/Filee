@@ -5,17 +5,12 @@ name: Windows ARM64 native
 # Unhwp's nuspec names) with the C runtime linked statically, so they need no Visual C++ Redistributable, and uploads
 # them with their SHA-256.
 #
-# Run it once per rhwp or Unhwp version (Actions > Windows ARM64 native > Run workflow; a pull request that changes the
-# build runs it too). Then host the two files of the artifact at the URLs in build/fetch-engines.ps1 ($arm64Pins) and
-# fill in their sha256 from SHA256SUMS.txt: build/build-installer.ps1 -Runtime win-arm64 and CI's win-arm64 job use
-# them from then on.
+# Run it once per rhwp or Unhwp version (Actions > Windows ARM64 native > Run workflow). Then host the two files of the
+# artifact at the URLs in build/fetch-engines.ps1 ($arm64Pins) and fill in their sha256 from SHA256SUMS.txt:
+# build/build-installer.ps1 -Runtime win-arm64 and the release workflow's win-arm64 job use them from then on.
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/windows-arm64-native.yml
-      - build/build-native.py
 
 permissions:
   contents: read

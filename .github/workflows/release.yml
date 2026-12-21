@@ -22,7 +22,11 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags:
+      - 'v*'
+      # The fork's Linux release workflow makes v<version>-linux.<run> tags.
+      # Those are Linux-only releases; this workflow builds Windows and macOS.
+      - '!v*-linux.*'
 
 permissions:
   contents: write

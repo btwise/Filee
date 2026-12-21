@@ -49,8 +49,8 @@ Filee-2.7.0-linux-x64-SHA256SUMS.txt
 ```
 
 The script does not run the .NET test suite; run `dotnet test Filee.slnx -c Release`
-separately or through the upstream CI. The portable tar.gz keeps the upstream
-`install.sh`/`uninstall.sh` workflow.
+separately. The portable tar.gz keeps the upstream `install.sh`/`uninstall.sh`
+workflow.
 
 The same script runs on an arm64 host and builds `linux-arm64` packages. The
 PowerShell, appimagetool and engine downloads have pinned arm64 checksums too.
@@ -179,6 +179,13 @@ For a push to `main`, the release tag is generated as
 matching upstream's `v*` tag releases are not handled by this workflow, so the
 upstream `release.yml` and the fork's Linux release pipeline do not race each
 other. The workflow builds `linux-x64` and `linux-arm64`.
+
+Only release-oriented workflows remain in this fork. `release.yml` runs for
+ordinary version tags (not the generated `v<version>-linux.<run>` tags) and builds
+the Windows and macOS release packages, using `portable.yml` for the Linux/macOS
+packages. `release-linux.yml` is the automatic Linux release on main pushes. The
+Windows ARM64 native and macOS ImageMagick helper workflows are manual-only. The
+upstream CI build/test workflow and issue/PR automation are not included.
 
 The `linux-arm64` package does not include the Unhwp library: upstream's Unhwp
 NuGet package has no arm64 binary, so HWP/HWPX to text, Markdown and HTML is not

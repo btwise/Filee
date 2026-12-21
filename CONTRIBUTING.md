@@ -53,7 +53,7 @@ install/uninstall scripts. `Filee-<version>-<rid>-SHA256SUMS.txt` verifies the a
 `com.filee.app` and a development ad-hoc signature by default; public distribution still needs Developer ID signing
 and notarization. `-SigningIdentity` can supply a signing identity, but does not perform notarization.
 
-Linux release packages must run on Ubuntu 22.04 (glibc 2.35). CI builds rhwp from source on Ubuntu 22.04
+Linux release packages must run on Ubuntu 22.04 (glibc 2.35). The release pipeline builds rhwp from source on Ubuntu 22.04
 (`build/build-native.py`) and passes it with `-RhwpOverride` (and on ARM64 Unhwp's library with `-UnhwpOverride`); a
 local package without it needs the glibc of the machine that built it. Check a package with
 `python3 build/check-elf-glibc.py --max 2.35 <unpacked package>`. See [docs/ENGINES.md](docs/ENGINES.md#linux-builds-for-older-glibc).
@@ -90,7 +90,7 @@ The reusable `portable.yml` workflow builds and tests all four targets and start
 Native platform tests skip on other OSes.
 Before releasing a port's packages, verify the installed package, CLI conversion, Finder/Thunar selection with Unicode
 and spaced paths, drag and keyboard gestures, permissions denied/granted, Retina/scaling, tray, login startup,
-engine downloads, watch folders, and uninstall. CI GUI startup alone does not validate these interactions.
+engine downloads, watch folders, and uninstall. Automated GUI startup alone does not validate these interactions.
 
 The website lives in the adjacent `../filee-web` repository. Its downloads must match real release assets and
 keep macOS marked as a preview until it is notarized.
@@ -108,7 +108,7 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first. In short:
 
 ## Code style
 
-- `dotnet format` must pass (CI runs `dotnet format --verify-no-changes`). `.editorconfig` has the rules.
+- `dotnet format` must pass (for example `dotnet format Filee.slnx --verify-no-changes`). `.editorconfig` has the rules.
 - Comments are in English so every contributor can read them.
   - Every file starts with a short comment saying what it is for.
   - Public types and members get `///` XML docs.
