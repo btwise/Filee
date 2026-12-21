@@ -46,8 +46,10 @@ Each component remains under its own license.
 | cu2qu (fontTools): the cubic-to-quadratic approach followed by `Filee.Engines/Fonts/Cff/CubicToQuadratic.cs` | Apache-2.0, Copyright 2016 Google Inc. | https://github.com/fonttools/fonttools |
 
 libuiohook (the native input hook inside SharpHook) is the fork https://github.com/TolikPylypchuk/libuiohook, licensed
-under the GNU LGPL-3.0 (`COPYING.LESSER.md` in its repository). Filee loads SharpHook's unmodified build of it
-dynamically; you may replace those libraries with your own build of libuiohook.
+under the GNU LGPL-3.0 (`COPYING.LESSER.md` in its repository). Filee ships a locally built copy from
+`build/libuiohook` with compatibility patches for older glibc, libinput and libwayland (see
+`build/libuiohook/README-FILEE.md`); it loads the libraries dynamically, and you may replace those libraries with
+your own build of libuiohook.
 
 Used by the tests only (not redistributed): DocumentFormat.OpenXml (Open XML SDK, MIT, https://github.com/dotnet/Open-XML-SDK) validates the DOCX files Filee writes.
 

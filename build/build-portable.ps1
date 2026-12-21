@@ -12,6 +12,13 @@
 #   -UnhwpOverride <file>   libunhwp.so, put next to the app (dotnet publish -p:UnhwpNativeLibrary)
 # Without it a linux-arm64 package has no Unhwp (HWP/HWPX to text, Markdown and HTML).
 #
+# Linux packages can include Filee's patched libuiohook instead of SharpHook's NuGet libraries, whose newest
+# required glibc is 2.34 (Kylin V10 SP1 has 2.31):
+#   -UiohookOverride <dir>   a directory with libuiohook.so, libuiohook-x11.so, libuiohook-xrecord.so and
+#                            libuiohook-wayland.so built by build/build-libuiohook.sh on the target glibc (or
+#                            by the release workflow in an Ubuntu 20.04 container)
+# Without it, a Linux package uses build/.cache/libuiohook/<rid> when present, and SharpHook's libraries otherwise.
+#
 # macOS packages must run on macOS 13 (LSMinimumSystemVersion). Magick.NET's own macOS ImageMagick library needs a
 # newer macOS, and Magick.NET 15 has none for Intel Macs, so the same Magick.Native release built for macOS 13
 # (.github/workflows/magick-native-macos.yml, pinned in build/fetch-magick-native.ps1) replaces it on Apple silicon and
@@ -25,7 +32,8 @@ param(
     [string]$SigningIdentity = '-',
     [switch]$SkipFonts,
     [string]$RhwpOverride,
-    [string]$UnhwpOverride
+    [string]$UnhwpOverride,
+    [string]$UiohookOverride
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,6 +58,9 @@ if ($RhwpOverride -and -not $Runtime.StartsWith('linux-')) {
 if ($UnhwpOverride -and $Runtime -ne 'linux-arm64') {
     throw '-UnhwpOverride is for linux-arm64 packages (the others get the library from the Unhwp package).'
 }
+if ($UiohookOverride -and -not $Runtime.StartsWith('linux-')) {
+    throw '-UiohookOverride is for Linux packages.'
+}
 $native = @()
 if ($UnhwpOverride) {
     $UnhwpOverride = (Resolve-Path -LiteralPath $UnhwpOverride).Path
@@ -60,6 +71,27 @@ if ($RhwpOverride) {
     $RhwpOverride = (Resolve-Path -LiteralPath $RhwpOverride).Path
     if (-not (Test-Path -LiteralPath (Join-Path $RhwpOverride 'rhwp') -PathType Leaf)) {
         throw "-RhwpOverride: $RhwpOverride has no rhwp program."
+    }
+}
+if ($Runtime.StartsWith('linux-')) {
+    if (-not $UiohookOverride) {
+        $cached = Join-Path $root "build/.cache/libuiohook/$Runtime"
+        if (Test-Path -LiteralPath (Join-Path $cached 'libuiohook.so') -PathType Leaf) {
+            $UiohookOverride = $cached
+        }
+    }
+    if ($UiohookOverride) {
+        $UiohookOverride = (Resolve-Path -LiteralPath $UiohookOverride).Path
+        foreach ($library in @('libuiohook.so', 'libuiohook-x11.so', 'libuiohook-xrecord.so', 'libuiohook-wayland.so')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $UiohookOverride $library) -PathType Leaf)) {
+                throw "-UiohookOverride: $UiohookOverride has no $library."
+            }
+        }
+        $native += "-p:FileeUiohookNativeDir=$UiohookOverride"
+        Write-Host "Using libuiohook from $UiohookOverride"
+    }
+    else {
+        Write-Warning 'No compatible libuiohook build was found; SharpHook''s GLIBC_2.34 libraries will be packaged. Run build/build-libuiohook.sh or pass -UiohookOverride for gestures on Kylin V10 SP1.'
     }
 }
 if (-not $Version) {
@@ -104,6 +136,15 @@ foreach ($project in @('Filee.App', 'Filee.Cli')) {
     Invoke-Checked "Publish $project" {
         dotnet publish (Join-Path $root "src/$project/$project.csproj") -c Release -r $Runtime --self-contained true `
             "-p:Version=$Version" -p:FileeRelease=true -p:PublishReadyToRun=false @native -o $publish
+    }
+}
+if ($UiohookOverride) {
+    foreach ($library in @('libuiohook.so', 'libuiohook-x11.so', 'libuiohook-xrecord.so', 'libuiohook-wayland.so')) {
+        $publishedLibrary = Join-Path $publish $library
+        if (-not (Test-Path -LiteralPath $publishedLibrary -PathType Leaf) `
+            -or (Get-FileHash -LiteralPath $publishedLibrary -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath (Join-Path $UiohookOverride $library) -Algorithm SHA256).Hash) {
+            throw "Publish did not keep the compatible $library from $UiohookOverride."
+        }
     }
 }
 $engines = Join-Path $publish 'engines'

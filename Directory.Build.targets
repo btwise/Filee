@@ -17,4 +17,26 @@
                                     Condition="'%(RuntimeTargetsCopyLocalItems.NuGetPackageId)' == 'SkiaSharp.NativeAssets.Linux.NoDependencies'" />
     </ItemGroup>
   </Target>
+
+  <!-- build/libuiohook is Filee's patched copy of SharpHook's libuiohook, built by build/build-libuiohook.sh.
+       SharpHook's NuGet libraries import up to GLIBC_2.34, which Kylin V10 SP1 (glibc 2.31) cannot load.
+       build/build-portable.ps1 passes the directory from a build made on the target glibc (or in an older
+       container) as FileeUiohookNativeDir. Running after every publish matters: Filee.App is published first
+       and Filee.Cli into the same folder second, so the second publish would otherwise restore SharpHook's
+       copies. -->
+  <Target Name="FileeInstallCompatibleUiohook" AfterTargets="Publish"
+          Condition="'$(RuntimeIdentifier)' != '' And $(RuntimeIdentifier.StartsWith('linux')) And '$(FileeUiohookNativeDir)' != ''">
+    <Error Condition="!Exists('$(FileeUiohookNativeDir)/libuiohook.so')"
+           Text="FileeUiohookNativeDir has no libuiohook.so. Run build/build-libuiohook.sh and pass -UiohookOverride &lt;dir&gt;." />
+    <Error Condition="!Exists('$(FileeUiohookNativeDir)/libuiohook-x11.so')"
+           Text="FileeUiohookNativeDir has no libuiohook-x11.so." />
+    <Error Condition="!Exists('$(FileeUiohookNativeDir)/libuiohook-xrecord.so')"
+           Text="FileeUiohookNativeDir has no libuiohook-xrecord.so." />
+    <Error Condition="!Exists('$(FileeUiohookNativeDir)/libuiohook-wayland.so')"
+           Text="FileeUiohookNativeDir has no libuiohook-wayland.so." />
+    <ItemGroup>
+      <_FileeCompatibleUiohook Include="$(FileeUiohookNativeDir)/libuiohook.so;$(FileeUiohookNativeDir)/libuiohook-x11.so;$(FileeUiohookNativeDir)/libuiohook-xrecord.so;$(FileeUiohookNativeDir)/libuiohook-wayland.so" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_FileeCompatibleUiohook)" DestinationFolder="$(PublishDir)" />
+  </Target>
 </Project>
