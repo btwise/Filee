@@ -1,0 +1,169 @@
+# Builds Linux packages in this fork and publishes them as a GitHub Release.
+#
+# Triggered by every push to main and by manual "Run workflow". main pushes get a
+# unique release tag v<version>-linux.<run number>; a manual run can pass a
+# version and/or an existing tag. Tags pushed for upstream's release.yml are
+# intentionally not handled here, so the two release pipelines do not race.
+#
+# The Filee package is built on ubuntu-24.04, but SharpHook's NuGet libuiohook
+# needs glibc 2.34 (upstream's Linux package baseline is glibc 2.35). Kylin
+# V10 SP1 still has glibc 2.31, so a separate job builds Filee's patched
+# libuiohook inside Ubuntu 20.04 (glibc 2.31), uploads the four .so files, and the
+# package job injects them into the publish output before making the tar.gz,
+# .deb, .rpm and .AppImage.
+name: Release Linux
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Package version (empty uses Directory.Build.props)'
+        required: false
+        type: string
+      release_tag:
+        description: 'Existing release tag to publish/update (empty generates v<version>-linux.<run number>)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-linux-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  libuiohook:
+    name: libuiohook for glibc 2.31
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # Build natively on glibc 2.31. This uses the patched source in
+      # build/libuiohook and build/build-libuiohook.sh, the same files the local
+      # one-click script uses.
+      - name: Build libuiohook in Ubuntu 20.04
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -w /work \
+            ubuntu:20.04 \
+            bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                ca-certificates build-essential cmake pkg-config python3 \
+                libx11-dev libxtst-dev libxt-dev libxrandr-dev libx11-xcb-dev \
+                libxkbcommon-dev libxkbcommon-x11-dev libinput-dev libudev-dev \
+                libwayland-dev wayland-protocols
+              ./build/build-libuiohook.sh --output build/.cache/libuiohook/linux-x64
+            '
+          # Files created by the root user in the container must stay readable by
+          # the runner (and by the upload-artifact step).
+          sudo chown -R "$(id -u):$(id -g)" build/.cache
+
+      - name: Upload libuiohook
+        uses: actions/upload-artifact@v7
+        with:
+          name: libuiohook-linux-x64
+          path: build/.cache/libuiohook/linux-x64/
+          if-no-files-found: error
+
+  package:
+    name: Build and release Linux packages
+    needs: libuiohook
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Download libuiohook
+        uses: actions/download-artifact@v8
+        with:
+          name: libuiohook-linux-x64
+          path: ${{ runner.temp }}/libuiohook
+
+      - name: Resolve version and release tag
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          version="${INPUT_VERSION:-}"
+          version="${version#v}"
+          if [ -z "$version" ]; then
+            version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n 1 | tr -d '\r')"
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]; then
+            echo "::error::Invalid version: $version"
+            exit 1
+          fi
+          tag="${INPUT_TAG:-v${version}-linux.${GITHUB_RUN_NUMBER}}"
+          if ! git check-ref-format "refs/tags/$tag"; then
+            echo "::error::Invalid release tag: $tag"
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+
+      # build/build-linux.sh detects the installed .NET and PowerShell, installs
+      # missing packaging tools, reuses the downloaded libuiohook, runs the
+      # official build/build-portable.ps1 (fonts and bundled engines) and
+      # packages dist/. Tests are not run in this workflow.
+      - name: Build Linux packages
+        env:
+          PACKAGE_VERSION: ${{ steps.meta.outputs.version }}
+          UIOHOOK_DIR: ${{ runner.temp }}/libuiohook
+        run: ./build/build-linux.sh --version "$PACKAGE_VERSION" --uiohook-dir "$UIOHOOK_DIR"
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-packages
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          notes="$(mktemp)"
+          cat > "$notes" <<EOF
+          Automated Linux build from commit $GITHUB_SHA.
+
+          Packages:
+          - Filee-$VERSION-linux-x64.tar.gz (portable)
+          - Filee-$VERSION-linux-x64.deb
+          - Filee-$VERSION-linux-x64.rpm
+          - Filee-$VERSION-linux-x64.AppImage
+
+          The gesture input hook (libuiohook) is Filee's compatibility build for
+          glibc 2.31 (Kylin V10 SP1). Other bundled optional engines, such as
+          rhwp, can still require a newer glibc.
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --target "$GITHUB_SHA" \
+              --title "Filee $VERSION Linux (build $GITHUB_RUN_NUMBER)" \
+              --notes-file "$notes"
+          fi
