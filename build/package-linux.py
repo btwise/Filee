@@ -39,9 +39,7 @@ APP_DIR = "/opt/filee"
 DESKTOP_ID = "com.filee.app"
 
 # appimagetool 1.9.0 (AppImage/appimagetool tag 1.9.0). Pinned so packages from
-# different runs use the same tool. The arm64 checksum is filled in by
-# build/build-linux.sh when it is available; x86_64 is the target of the release
-# workflow.
+# different runs use the same tool for both architectures.
 APPIMAGE_TOOL_VERSION = "1.9.0"
 APPIMAGE_TOOL_URL = (
     "https://github.com/AppImage/appimagetool/releases/download/"
@@ -50,7 +48,7 @@ APPIMAGE_TOOL_URL = (
 )
 APPIMAGE_TOOL_SHA256 = {
     "x86_64": "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1",
-    "aarch64": None,
+    "aarch64": "04f45ea45b5aa07bb2b071aed9dbf7a5185d3953b11b47358c1311f11ea94a96",
 }
 
 EXCLUDED_FROM_PACKAGES = {

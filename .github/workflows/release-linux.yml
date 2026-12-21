@@ -1,16 +1,17 @@
-# Builds Linux packages in this fork and publishes them as a GitHub Release.
+# Builds x64 and arm64 Linux packages in this fork and publishes them as GitHub
+# Releases.
 #
 # Triggered by every push to main and by manual "Run workflow". main pushes get a
 # unique release tag v<version>-linux.<run number>; a manual run can pass a
 # version and/or an existing tag. Tags pushed for upstream's release.yml are
 # intentionally not handled here, so the two release pipelines do not race.
 #
-# The Filee package is built on ubuntu-24.04, but SharpHook's NuGet libuiohook
-# needs glibc 2.34 (upstream's Linux package baseline is glibc 2.35). Kylin
-# V10 SP1 still has glibc 2.31, so a separate job builds Filee's patched
-# libuiohook inside Ubuntu 20.04 (glibc 2.31), uploads the four .so files, and the
-# package job injects them into the publish output before making the tar.gz,
-# .deb, .rpm and .AppImage.
+# Filee is built on Ubuntu 24.04 runners, but SharpHook's NuGet libuiohook needs
+# glibc 2.34 (upstream's Linux package baseline is glibc 2.35). Kylin V10 SP1
+# still has glibc 2.31, so a separate job builds Filee's patched libuiohook inside
+# Ubuntu 20.04 (glibc 2.31) for each architecture. The package job injects those
+# libraries into the publish output before making the tar.gz, .deb, .rpm and
+# .AppImage. A final release job publishes both architectures together.
 name: Release Linux
 
 on:
@@ -35,68 +36,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  libuiohook:
-    name: libuiohook for glibc 2.31
+  meta:
+    name: Version and release tag
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
-
-      # Build natively on glibc 2.31. This uses the patched source in
-      # build/libuiohook and build/build-libuiohook.sh, the same files the local
-      # one-click script uses.
-      - name: Build libuiohook in Ubuntu 20.04
-        shell: bash
-        run: |
-          set -euo pipefail
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/work" \
-            -w /work \
-            ubuntu:20.04 \
-            bash -euo pipefail -c '
-              export DEBIAN_FRONTEND=noninteractive
-              apt-get update
-              apt-get install -y --no-install-recommends \
-                ca-certificates build-essential cmake pkg-config python3 \
-                libx11-dev libxtst-dev libxt-dev libxrandr-dev libx11-xcb-dev \
-                libxkbcommon-dev libxkbcommon-x11-dev libinput-dev libudev-dev \
-                libwayland-dev wayland-protocols
-              ./build/build-libuiohook.sh --output build/.cache/libuiohook/linux-x64
-            '
-          # Files created by the root user in the container must stay readable by
-          # the runner (and by the upload-artifact step).
-          sudo chown -R "$(id -u):$(id -g)" build/.cache
-
-      - name: Upload libuiohook
-        uses: actions/upload-artifact@v7
-        with:
-          name: libuiohook-linux-x64
-          path: build/.cache/libuiohook/linux-x64/
-          if-no-files-found: error
-
-  package:
-    name: Build and release Linux packages
-    needs: libuiohook
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
-
-      - name: Download libuiohook
-        uses: actions/download-artifact@v8
-        with:
-          name: libuiohook-linux-x64
-          path: ${{ runner.temp }}/libuiohook
 
       - name: Resolve version and release tag
         id: meta
+        shell: bash
         env:
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_TAG: ${{ inputs.release_tag }}
@@ -121,49 +73,147 @@ jobs:
             echo "tag=$tag"
           } >> "$GITHUB_OUTPUT"
 
+  libuiohook:
+    name: libuiohook for glibc 2.31 (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            rid: linux-x64
+          - runner: ubuntu-24.04-arm
+            rid: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # Build natively on glibc 2.31. This uses the patched source in
+      # build/libuiohook and build/build-libuiohook.sh, the same files the local
+      # one-click script uses. On an arm64 runner Docker pulls the arm64 image.
+      - name: Build libuiohook in Ubuntu 20.04
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -w /work \
+            ubuntu:20.04 \
+            bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                ca-certificates build-essential cmake pkg-config python3 \
+                libx11-dev libxtst-dev libxt-dev libxrandr-dev libx11-xcb-dev \
+                libxkbcommon-dev libxkbcommon-x11-dev libinput-dev libudev-dev \
+                libwayland-dev wayland-protocols
+              ./build/build-libuiohook.sh
+            '
+          # Files created by the root user in the container must stay readable by
+          # the runner (and by the upload-artifact step).
+          sudo chown -R "$(id -u):$(id -g)" build/.cache
+
+      - name: Upload libuiohook
+        uses: actions/upload-artifact@v7
+        with:
+          name: libuiohook-${{ matrix.rid }}
+          path: build/.cache/libuiohook/${{ matrix.rid }}/
+          if-no-files-found: error
+
+  package:
+    name: packages (${{ matrix.rid }})
+    needs: [meta, libuiohook]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            rid: linux-x64
+          - runner: ubuntu-24.04-arm
+            rid: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Download libuiohook
+        uses: actions/download-artifact@v8
+        with:
+          name: libuiohook-${{ matrix.rid }}
+          path: ${{ runner.temp }}/libuiohook
+
       # build/build-linux.sh detects the installed .NET and PowerShell, installs
       # missing packaging tools, reuses the downloaded libuiohook, runs the
       # official build/build-portable.ps1 (fonts and bundled engines) and
       # packages dist/. Tests are not run in this workflow.
       - name: Build Linux packages
         env:
-          PACKAGE_VERSION: ${{ steps.meta.outputs.version }}
+          PACKAGE_VERSION: ${{ needs.meta.outputs.version }}
           UIOHOOK_DIR: ${{ runner.temp }}/libuiohook
         run: ./build/build-linux.sh --version "$PACKAGE_VERSION" --uiohook-dir "$UIOHOOK_DIR"
 
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
-          name: linux-packages
+          name: linux-packages-${{ matrix.rid }}
           path: dist/*
           if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs: [meta, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Download x64 packages
+        uses: actions/download-artifact@v8
+        with:
+          name: linux-packages-linux-x64
+          path: dist
+
+      - name: Download arm64 packages
+        uses: actions/download-artifact@v8
+        with:
+          name: linux-packages-linux-arm64
+          path: dist
 
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.meta.outputs.version }}
-          TAG: ${{ steps.meta.outputs.tag }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          TAG: ${{ needs.meta.outputs.tag }}
         run: |
           set -euo pipefail
           notes="$(mktemp)"
           cat > "$notes" <<EOF
           Automated Linux build from commit $GITHUB_SHA.
 
-          Packages:
-          - Filee-$VERSION-linux-x64.tar.gz (portable)
-          - Filee-$VERSION-linux-x64.deb
-          - Filee-$VERSION-linux-x64.rpm
-          - Filee-$VERSION-linux-x64.AppImage
+          Packages in this release:
+          - Filee-$VERSION-linux-x64.tar.gz / .deb / .rpm / .AppImage
+          - Filee-$VERSION-linux-arm64.tar.gz / .deb / .rpm / .AppImage
+          - SHA256SUMS files for each architecture
 
           The gesture input hook (libuiohook) is Filee's compatibility build for
-          glibc 2.31 (Kylin V10 SP1). Other bundled optional engines, such as
-          rhwp, can still require a newer glibc.
+          glibc 2.31 (Kylin V10 SP1) on both architectures. Other bundled native
+          engines, such as rhwp, keep their upstream glibc requirements.
+          The arm64 package does not include the Unhwp library: upstream has no
+          arm64 Unhwp binary, so HWP/HWPX to text, Markdown and HTML is not
+          available in the arm64 artifact.
           EOF
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --repo "$REPO" --clobber
           else
             gh release create "$TAG" dist/* \
+              --repo "$REPO" \
               --target "$GITHUB_SHA" \
-              --title "Filee $VERSION Linux (build $GITHUB_RUN_NUMBER)" \
+              --title "Filee $VERSION Linux x64 + arm64 (build $GITHUB_RUN_NUMBER)" \
               --notes-file "$notes"
           fi

@@ -282,6 +282,7 @@ echo "dotnet:    $("$DOTNET_BIN" --version | head -n 1) ($DOTNET_BIN)"
 # PowerShell 7, needed by the official PowerShell build scripts.
 POWERSHELL_VERSION="7.4.6"
 POWERSHELL_SHA256_X64="6f6015203c47806c5cc444c19d8ed019695e610fbd948154264bf9ca8e157561"
+POWERSHELL_SHA256_ARM64="c0159b03e85f44ae1e7697818a011558da6c813d0aae848bf5ac13bf435d8624"
 PWSH_BIN=""
 find_pwsh() {
     local candidate
@@ -309,11 +310,11 @@ find_pwsh() {
 
 if ! find_pwsh; then
     [ "$skip_install" -eq 0 ] || die "PowerShell 7 is missing (install it or rerun without --skip-install)"
-    if [ "$pwsh_arch" = "x64" ]; then
-        powershell_sha256="$POWERSHELL_SHA256_X64"
-    else
-        die "no pinned PowerShell 7.4.6 SHA-256 for $pwsh_arch; install PowerShell 7 and put pwsh in PATH"
-    fi
+    case "$pwsh_arch" in
+        x64) powershell_sha256="$POWERSHELL_SHA256_X64" ;;
+        arm64) powershell_sha256="$POWERSHELL_SHA256_ARM64" ;;
+        *) die "no pinned PowerShell 7.4.6 SHA-256 for $pwsh_arch" ;;
+    esac
     info "Installing PowerShell $POWERSHELL_VERSION into $HOME/.local/share/filee-build"
     archive="$repo/build/.cache/tools/powershell-$POWERSHELL_VERSION-linux-$pwsh_arch.tar.gz"
     mkdir -p "$(dirname "$archive")"

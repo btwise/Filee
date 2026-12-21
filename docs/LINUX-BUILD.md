@@ -52,11 +52,9 @@ The script does not run the .NET test suite; run `dotnet test Filee.slnx -c Rele
 separately or through the upstream CI. The portable tar.gz keeps the upstream
 `install.sh`/`uninstall.sh` workflow.
 
-The automatic PowerShell and appimagetool downloads are pinned for `linux-x64`.
-On an arm64 host, install .NET 10 SDK, PowerShell 7 and an appimagetool for that
-architecture first (pass its path with `--appimage-tool`); the compatibility
-libuiohook build itself supports arm64. The GitHub workflow currently builds
-`linux-x64`.
+The same script runs on an arm64 host and builds `linux-arm64` packages. The
+PowerShell, appimagetool and engine downloads have pinned arm64 checksums too.
+The GitHub workflow builds both `linux-x64` and `linux-arm64`.
 
 ### Options
 
@@ -159,13 +157,17 @@ the domestic systems' older glibc.
 
 `.github/workflows/release-linux.yml`:
 
-1. `libuiohook` job: runs the compatibility build inside an Ubuntu 20.04 Docker
+1. `meta` job: resolves the version and the release tag once for both
+   architectures.
+2. `libuiohook` job: runs the compatibility build inside an Ubuntu 20.04 Docker
    container (glibc 2.31), using the same
-   [`build/build-libuiohook.sh`](../build/build-libuiohook.sh), and uploads the
-   four libraries.
-2. `package` job: downloads those libraries, runs
-   `build/build-linux.sh --uiohook-dir ... --version ...` on Ubuntu 24.04,
-   uploads the `dist/` files and publishes them as a GitHub Release.
+   [`build/build-libuiohook.sh`](../build/build-libuiohook.sh), on x64 and arm64
+   runners, and uploads each architecture's four libraries.
+3. `package` job: runs on x64 and arm64 runners, downloads the matching libraries,
+   runs `build/build-linux.sh --uiohook-dir ... --version ...`, and uploads each
+   architecture's `dist/` files.
+4. `release` job: downloads both sets of packages and publishes them together as
+   one GitHub Release.
 
 Triggers:
 
@@ -176,7 +178,12 @@ For a push to `main`, the release tag is generated as
 `v<version>-linux.<run_number>`; a manual run can supply its own tag. Tags
 matching upstream's `v*` tag releases are not handled by this workflow, so the
 upstream `release.yml` and the fork's Linux release pipeline do not race each
-other. The workflow currently builds `linux-x64`.
+other. The workflow builds `linux-x64` and `linux-arm64`.
+
+The `linux-arm64` package does not include the Unhwp library: upstream's Unhwp
+NuGet package has no arm64 binary, so HWP/HWPX to text, Markdown and HTML is not
+available in that artifact. The bundled rhwp and 7-Zip engines are still
+included (subject to their own glibc requirements).
 
 The packages are unsigned. The built app still embeds the upstream
 `FileeRepositoryUrl` and update public key from `Directory.Build.props`; the
