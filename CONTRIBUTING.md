@@ -69,7 +69,8 @@ glibc requirements unless they are rebuilt for 2.31 too. See [docs/LINUX-BUILD.m
 
 - **Linux:** drag gestures require X11 by default. Install the Avalonia desktop dependencies (fontconfig, FreeType, X11,
   Xrandr, Xi, Xtst, Xt, XkbCommon, ICE and SM) and CJK fonts for document comparisons. File actions are installed for
-  Thunar, Nautilus, Nemo, Dolphin and Flea (in Flea, unhide "Run script" in its menu settings to show the action). The first enabled keyboard shortcut uses Thunar's native custom action;
+  Thunar, Nautilus, Nemo, Dolphin, Flea (in Flea, unhide "Run script" in its menu settings to show the action) and
+  Favnyr (an "Open with" command in its `openers.toml`, next to the user's own; Favnyr reads it when a window opens). The first enabled keyboard shortcut uses Thunar's native custom action;
   close Thunar before changing or pausing that shortcut and reopen it afterwards. Global selected-file queries
   and hold gestures are not supported. Wayland can use file actions, the drop zone, watch folders and CLI.
   On KDE Plasma 6 and Hyprland, the drag gesture can also run there, experimentally with `FILEE_WAYLAND_GESTURES=1`. It needs
