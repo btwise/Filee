@@ -7,7 +7,7 @@
 # The packaging steps publish, codesign and build the image without executing the
 # target app, so osx-arm64 can be cross-built safely on the Intel host.
 #
-# Run it manually, or call it from release.yml. release.yml resolves the version
+# Run it manually, or call it from release-all.yml. release-all.yml resolves the version
 # and publishes all platforms together. There is no push or PR trigger.
 name: Release macOS
 

@@ -1,7 +1,7 @@
 # Builds x64 and arm64 Linux packages in this fork. It uploads workflow
 # artifacts and does not create or publish a GitHub Release.
 #
-# Run it manually, or call it from release.yml. release.yml resolves the version
+# Run it manually, or call it from release-all.yml. release-all.yml resolves the version
 # and publishes all platforms together. There is no push or PR trigger.
 #
 # Filee is built on Ubuntu 24.04 runners, but SharpHook's NuGet libuiohook needs

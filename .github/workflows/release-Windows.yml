@@ -4,7 +4,7 @@
 # portable zip and the checksum file directly. The builds are unsigned, because
 # these are self-use packages.
 #
-# Run it manually, or call it from release.yml. release.yml resolves the version
+# Run it manually, or call it from release-all.yml. release-all.yml resolves the version
 # and publishes all platforms together. There is no push or PR trigger.
 name: Release Windows
 

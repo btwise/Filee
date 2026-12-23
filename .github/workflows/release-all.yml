@@ -1,0 +1,164 @@
+# Manual multi-platform release. There is no push, tag or pull-request trigger:
+# run this workflow from the Actions page with "Run workflow". It calls the
+# Linux, macOS and Windows platform builders, downloads all of their packages and
+# publishes one GitHub Release.
+#
+# The platform workflows can also be run on their own from the Actions page; in
+# that case they only upload workflow artifacts and do not publish a Release.
+# These are self-use builds: no code signing or notarization is performed.
+#
+# Named release-all.yml to coexist with upstream's release.yml, which is kept in
+# the tree for clean upstream merges but must be disabled in GitHub Actions.
+name: Release All
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Package version (empty uses Directory.Build.props)'
+        required: false
+        type: string
+      release_tag:
+        description: 'Release tag (empty generates v<version>-build.<run number>)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  meta:
+    name: Version and release tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve version and release tag
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          version="${INPUT_VERSION:-}"
+          version="${version#v}"
+          if [ -z "$version" ]; then
+            version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n 1 | tr -d '\r')"
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]; then
+            echo "::error::Invalid version: $version"
+            exit 1
+          fi
+          tag="${INPUT_TAG:-v${version}-build.${GITHUB_RUN_NUMBER}}"
+          if ! git check-ref-format "refs/tags/$tag"; then
+            echo "::error::Invalid release tag: $tag"
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: meta
+    uses: ./.github/workflows/release-linux.yml
+    with:
+      version: ${{ needs.meta.outputs.version }}
+
+  macos:
+    needs: meta
+    uses: ./.github/workflows/release-macos.yml
+    with:
+      version: ${{ needs.meta.outputs.version }}
+
+  windows:
+    needs: meta
+    uses: ./.github/workflows/release-Windows.yml
+    with:
+      version: ${{ needs.meta.outputs.version }}
+
+  release:
+    name: Publish GitHub release
+    needs: [meta, linux, macos, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # A release for GITHUB_SHA can be created with GITHUB_TOKEN only while it
+      # is still the tip of main. If a workflow-changing commit moves main during
+      # the build, GitHub requires a workflows-scoped token and returns 403.
+      - name: Check main still points at this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          current="$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)"
+          if [ "$current" != "$GITHUB_SHA" ]; then
+            echo "::error::main moved from $GITHUB_SHA to $current while this release was building. Run Release again from the current main."
+            exit 1
+          fi
+
+      - name: Download Linux packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: linux-packages-*
+          merge-multiple: true
+          path: dist
+
+      - name: Download macOS packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: macos-dmg-*
+          merge-multiple: true
+          path: dist
+
+      - name: Download Windows packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: windows-packages-*
+          merge-multiple: true
+          path: dist
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          notes="$(mktemp)"
+          cat > "$notes" <<EOF
+          Manual multi-platform build from commit $GITHUB_SHA.
+
+          Packages in this release:
+          - Linux (x64, arm64): tar.gz, .deb, .rpm, .AppImage
+          - macOS (x64, arm64): DMG only, ad-hoc signed and not notarized
+          - Windows (x64, arm64): Setup .exe and Portable .zip, unsigned
+
+          The Linux gesture input hook is Filee's compatibility build for
+          glibc 2.31 (Kylin V10 SP1). Other bundled native engines, such as rhwp,
+          keep their upstream glibc requirements. The linux-arm64 package does
+          not include the Unhwp library: upstream has no arm64 Unhwp binary, so
+          HWP/HWPX to text, Markdown and HTML is not available there.
+          EOF
+          shopt -s nullglob
+          assets=(dist/*)
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "::error::No release artifacts were downloaded"
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --repo "$REPO" --clobber
+          else
+            gh release create "$TAG" "${assets[@]}" \
+              --repo "$REPO" \
+              --target "$GITHUB_SHA" \
+              --title "Filee $VERSION (build $GITHUB_RUN_NUMBER)" \
+              --notes-file "$notes"
+          fi

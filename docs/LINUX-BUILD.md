@@ -9,7 +9,7 @@ of the upstream build:
   files into `dist/`.
 - `.github/workflows/release-linux.yml` — a GitHub Actions builder for the same
   Linux packages. It uploads them as workflow artifacts and does not publish a
-  release; run it manually or let the multi-platform `release.yml` call it.
+  release; run it manually or let the multi-platform `release-all.yml` call it.
 
 ## One-command local build
 
@@ -156,28 +156,39 @@ the domestic systems' older glibc.
 
 ## GitHub Actions release workflows
 
-This fork keeps four manually started workflows. None has a push, pull-request,
-tag or schedule trigger:
+The fork's active release workflows are four manually started workflows. Upstream
+workflow files are also kept in `.github/workflows` so upstream updates merge
+cleanly, but they must be disabled in GitHub Actions; only these four should be
+enabled. The four active workflows have no push, pull-request, tag or schedule
+trigger:
 
 - `release-linux.yml` — Linux x64/arm64 tar.gz, .deb, .rpm and .AppImage.
 - `release-macos.yml` — macOS x64/arm64 DMG only; the tar.gz is skipped.
 - `release-Windows.yml` — Windows x64/arm64 Setup .exe and Portable .zip.
-- `release.yml` — the multi-platform entry point. It calls the three platform
-  builders and publishes their packages as one GitHub Release.
+- `release-all.yml` — the multi-platform entry point (display name `Release All`).
+  It is named to avoid colliding with upstream's `release.yml`; it calls the
+  three platform builders and publishes their packages as one GitHub Release.
+
+The upstream `release.yml`, CI, build, packaging, issue-labeling and native-helper
+workflows are reference files in this fork and must remain disabled in GitHub
+Actions. Disabling is a repository setting, not a file change; review the Actions
+tab after merging upstream changes because newly added upstream workflows start
+enabled.
 
 Each platform workflow can be run by itself from the Actions page. It uploads
 workflow artifacts and does not create a Release; each also accepts an optional
-`version` input. `release.yml` is the only publisher.
+`version` input. `release-all.yml` is the only publisher.
 
-`release.yml` has optional inputs:
+`release-all.yml` has optional inputs:
 
 - `version`: empty uses `<Version>` from `Directory.Build.props`.
 - `release_tag`: empty generates `v<version>-build.<run_number>`.
 
-There is no push, tag or pull-request trigger: start the release manually. The
-publishing job checks that `main` still points at the workflow's commit. If a
-push moved main during the build, it fails instead of creating a release for a
-stale commit; run it again from the new main.
+Our four release workflows have no push, tag or pull-request trigger: start the
+release manually with Actions > **Release All**. The publishing job checks that
+`main` still points at the workflow's commit. If a push moved main during the
+build, it fails instead of creating a release for a stale commit; run it again
+from the new main.
 
 `release-linux.yml`:
 

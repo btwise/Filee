@@ -63,7 +63,7 @@ For this fork's one-command Linux build, run `./build/build-linux.sh` on the Lin
 build and packaging tools, locates or installs .NET 10 and PowerShell 7, builds the patched `libuiohook` for glibc
 2.31 (Kylin V10 SP1), runs `build-portable.ps1`, and writes `.deb`, `.rpm`, `.tar.gz` and `.AppImage` files plus a
 checksum file to `dist/`. The fork-specific `.github/workflows/release-linux.yml` builds `libuiohook` inside Ubuntu
-20.04 and passes it to the package build with `--uiohook-dir`; the manual `release.yml` calls it. The main app and
+20.04 and passes it to the package build with `--uiohook-dir`; the manual `release-all.yml` calls it. The main app and
 the input hook start on glibc 2.31, but bundled optional engines such as rhwp and Unhwp still have their own (newer)
 glibc requirements unless they are rebuilt for 2.31 too. See [docs/LINUX-BUILD.md](docs/LINUX-BUILD.md).
 
@@ -87,7 +87,7 @@ glibc requirements unless they are rebuilt for 2.31 too. See [docs/LINUX-BUILD.m
   The macOS LibreOffice package does not include H2Orestart; native rhwp/Unhwp provide the supported HWP routes.
   Use Settings > Engines to inspect actual availability before comparing formats.
 
-The platform release workflows build packages without running the test suite; `release.yml` calls them and publishes
+The platform release workflows build packages without running the test suite; `release-all.yml` calls them and publishes
 the result. Before releasing a port's packages, verify the installed package, CLI conversion, Finder/Thunar selection
 with Unicode and spaced paths, drag and keyboard gestures, permissions denied/granted, Retina/scaling, tray, login
 startup, engine downloads, watch folders, and uninstall.
@@ -137,10 +137,11 @@ Write the PR title and description in English so reviewers and future contributo
 
 ## Releasing (maintainers)
 
-Bump `<Version>` in `Directory.Build.props`, merge to main, then open Actions > **Release** and run the workflow
-manually. The workflows have no push, tag or pull-request triggers. `release.yml` resolves the version and tag (both
-inputs are optional; an empty tag becomes `v<version>-build.<run number>`), calls the Linux, macOS and Windows
-platform builders, and publishes one GitHub Release with x64 and arm64 packages:
+Bump `<Version>` in `Directory.Build.props`, merge to main, then open Actions > **Release All** and run the workflow
+manually. Our four release workflows have no push, tag or pull-request triggers. Upstream workflow files are kept in
+`.github/workflows` for clean upstream merges but must be disabled in GitHub Actions. `release-all.yml` resolves the
+version and tag (both inputs are optional; an empty tag becomes `v<version>-build.<run number>`), calls the Linux,
+macOS and Windows platform builders, and publishes one GitHub Release with x64 and arm64 packages:
 
 - Linux: tar.gz, deb, rpm and AppImage.
 - macOS: DMG only, ad-hoc signed and not notarized.
