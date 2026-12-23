@@ -97,6 +97,12 @@ public sealed partial class DonutMenu
     public bool FlipKeyFromHook { get; set; }
 
     /// <summary>
+    /// A flip was asked for while the owner's background check of the back face had not finished.
+    /// The owner can check it now; <see cref="Flip"/> reads <see cref="CanFlip"/> again afterwards.
+    /// </summary>
+    public event EventHandler? FlipCheckRequested;
+
+    /// <summary>
     /// A wheel event at <paramref name="nowMs"/> (milliseconds, any clock): flips on the first one of a turn of the wheel
     /// and ignores the rest of it (<see cref="WheelQuietMs"/>). Returns true when it flipped.
     /// </summary>
@@ -294,7 +300,11 @@ public sealed partial class DonutMenu
             return true;
         }
         if (!CanFlip)
-            return false;
+        {
+            FlipCheckRequested?.Invoke(this, EventArgs.Empty);
+            if (!CanFlip)
+                return false;
+        }
         if (!Motion.Enabled)
         {
             CollapseGroup();
