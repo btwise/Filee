@@ -2,6 +2,11 @@
 # checksum are produced; the tar.gz is intentionally skipped. The app is ad-hoc
 # signed and the image is not notarized, because these are self-use builds.
 #
+# Both DMGs are built on the Intel runner: GitHub-hosted arm64 macOS runners have
+# recurring capacity/acquisition failures that cancel the job before it starts.
+# The packaging steps publish, codesign and build the image without executing the
+# target app, so osx-arm64 can be cross-built safely on the Intel host.
+#
 # Run it manually, or call it from release.yml. release.yml resolves the version
 # and publishes all platforms together. There is no push or PR trigger.
 name: Release macOS
@@ -30,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-15-intel
             rid: osx-arm64
           - runner: macos-15-intel
             rid: osx-x64
