@@ -78,7 +78,11 @@ DEB_DEPENDS = [
     "libinput10",
     "libudev1",
     "libwayland-client0",
-    "libicu66 | libicu67 | libicu63 | libicu70 | libicu72 | libicu74",
+    # Debian/Ubuntu name the ICU runtime package by major version and have no
+    # version-neutral runtime package. List known runtime names, newest first;
+    # libicu-dev is the last-resort alternative because it depends on the
+    # target distribution's current ICU runtime, covering future releases.
+    "libicu78 | libicu77 | libicu76 | libicu75 | libicu74 | libicu72 | libicu70 | libicu67 | libicu66 | libicu63 | libicu-dev",
     "libssl1.1 | libssl3 | libssl3t64",
     "libgssapi-krb5-2",
     "zlib1g",
