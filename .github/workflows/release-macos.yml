@@ -2,10 +2,13 @@
 # checksum are produced; the tar.gz is intentionally skipped. The app is ad-hoc
 # signed and the image is not notarized, because these are self-use builds.
 #
-# Both DMGs are built on the Intel runner: GitHub-hosted arm64 macOS runners have
-# recurring capacity/acquisition failures that cancel the job before it starts.
-# The packaging steps publish, codesign and build the image without executing the
-# target app, so osx-arm64 can be cross-built safely on the Intel host.
+# Both DMGs are built back-to-back in one job on the Intel runner. Requesting a
+# second macOS job can leave it queued for a long time when GitHub-hosted macOS
+# runner capacity is tight: arm64 runners have recurring acquisition failures,
+# and two Intel jobs can exhaust the available Intel capacity too. One job needs
+# only one runner. The packaging steps publish, codesign and build the image
+# without executing the target app, so osx-arm64 can be cross-built safely on
+# the Intel host.
 #
 # Run it manually, or call it from release-all.yml. release-all.yml resolves the version
 # and publishes all platforms together. There is no push or PR trigger.
@@ -30,16 +33,8 @@ permissions:
 
 jobs:
   dmg:
-    name: DMG (${{ matrix.rid }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15-intel
-            rid: osx-arm64
-          - runner: macos-15-intel
-            rid: osx-x64
-    runs-on: ${{ matrix.runner }}
+    name: DMG (x64 and arm64)
+    runs-on: macos-15-intel
     timeout-minutes: 180
     defaults:
       run:
@@ -61,16 +56,30 @@ jobs:
       # build-portable.ps1 publishes the app, fetches fonts, bundled engines and
       # the pinned Magick.Native libraries, ad-hoc signs the app bundle and builds
       # the DMG. -DmgOnly skips the tar.gz archive.
-      - name: Build DMG
+      - name: Build x64 DMG
         env:
           PACKAGE_VERSION: ${{ inputs.version }}
-        run: ./build/build-portable.ps1 -Runtime '${{ matrix.rid }}' -Version "$env:PACKAGE_VERSION" -DmgOnly
+        run: ./build/build-portable.ps1 -Runtime 'osx-x64' -Version "$env:PACKAGE_VERSION" -DmgOnly
 
-      - name: Upload DMG
+      - name: Upload x64 DMG
         uses: actions/upload-artifact@v7
         with:
-          name: macos-dmg-${{ matrix.rid }}
+          name: macos-dmg-osx-x64
           path: |
-            Releases/*-${{ matrix.rid }}.dmg
-            Releases/*-${{ matrix.rid }}-SHA256SUMS.txt
+            Releases/*-osx-x64.dmg
+            Releases/*-osx-x64-SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Build arm64 DMG
+        env:
+          PACKAGE_VERSION: ${{ inputs.version }}
+        run: ./build/build-portable.ps1 -Runtime 'osx-arm64' -Version "$env:PACKAGE_VERSION" -DmgOnly
+
+      - name: Upload arm64 DMG
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-dmg-osx-arm64
+          path: |
+            Releases/*-osx-arm64.dmg
+            Releases/*-osx-arm64-SHA256SUMS.txt
           if-no-files-found: error

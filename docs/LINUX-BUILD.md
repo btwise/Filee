@@ -163,7 +163,9 @@ enabled. The four active workflows have no push, pull-request, tag or schedule
 trigger:
 
 - `release-linux.yml` — Linux x64/arm64 tar.gz, .deb, .rpm and .AppImage.
-- `release-macos.yml` — macOS x64/arm64 DMG only; the tar.gz is skipped.
+- `release-macos.yml` — macOS x64/arm64 DMG only; the tar.gz is skipped. Both
+  DMGs are built back-to-back in one Intel job, so the workflow needs only one
+  macOS runner and never leaves a second architecture queued for capacity.
 - `release-Windows.yml` — Windows x64/arm64 Setup .exe and Portable .zip.
 - `release-all.yml` — the multi-platform entry point (display name `Release All`).
   It is named to avoid colliding with upstream's `release.yml`; it calls the
