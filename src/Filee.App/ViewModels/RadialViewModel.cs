@@ -397,7 +397,8 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
     /// </summary>
     public bool ToggleFace()
     {
-        EnsureFlipChecked();
+        if (_back is null)
+            ShowFace(IsBackFace); // asked for before it was checked: check it now
         if (!CanFlip)
             return false;
         ShowFace(!IsBackFace);
@@ -406,16 +407,6 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
         if (_example is { } example)
             ShowExample(example.Title, example.Subtitle);
         return true;
-    }
-
-    /// <summary>
-    /// Checks the back face if the background check is still pending, so the flip key or wheel pressed
-    /// right after the donut opens cannot be lost. The DonutMenu asks for this before giving up on a flip.
-    /// </summary>
-    public void EnsureFlipChecked()
-    {
-        if (_back is null)
-            ShowFace(IsBackFace);
     }
 
     /// <summary>Shows a face; <paramref name="checkBack"/> false leaves an unchecked back face (and the flip) for later.</summary>

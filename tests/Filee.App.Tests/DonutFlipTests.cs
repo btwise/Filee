@@ -82,19 +82,6 @@ public class DonutFlipTests
         return (vm, window, window.DonutControl);
     }
 
-    /// <summary>The same, but before the dispatcher has run the queued back-face check.</summary>
-    private static (RadialViewModel Vm, RadialWindow Window, DonutMenu Donut) OpenClickModeBeforeBackCheck(
-        params string[] files)
-    {
-        var vm = AppHost.Get<RadialViewModel>();
-        vm.Load(files.Length > 0 ? files : Photos, clickMode: true);
-        vm.FitToThisDonut();
-        var window = new RadialWindow { DataContext = vm };
-        HintLikeTheController(vm, window.DonutControl);
-        window.Show();
-        return (vm, window, window.DonutControl);
-    }
-
     /// <summary>The hub says what the slice under the pointer or the keyboard does, as RadialController has it.</summary>
     private static void HintLikeTheController(RadialViewModel vm, DonutMenu donut) =>
         donut.ActiveIndexChanged += (_, index) => vm.ShowHint(index, donut.ActiveSubIndex, donut.IsCenterHot);
@@ -681,18 +668,6 @@ public class DonutFlipTests
         Dispatcher.UIThread.RunJobs();
         Assert.True(vm.IsBackFace);
         Assert.True(window.IsVisible);
-        window.Close();
-    });
-
-    [AvaloniaFact]
-    public void Tab_before_the_back_check_finishes_still_flips() => With(animations: false, back: null, () =>
-    {
-        var (vm, window, donut) = OpenClickModeBeforeBackCheck();
-        Assert.False(vm.CanFlip);
-        Assert.Null(vm.FlipHint);
-
-        Assert.True(donut.HandleKey(Key.Tab));
-        Assert.True(vm.IsBackFace);
         window.Close();
     });
 

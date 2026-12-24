@@ -23,8 +23,6 @@ public partial class RadialWindow : Window
         DragDrop.AddDropHandler(Root, OnDrop);
         // Halfway through a flip (Tab) the donut shows the other face of the profile.
         Donut.FaceSwapping += (_, _) => (DataContext as RadialViewModel)?.ToggleFace();
-        // A flip key presses before the asynchronous back-face check finished: check it now.
-        Donut.FlipCheckRequested += (_, _) => (DataContext as RadialViewModel)?.EnsureFlipChecked();
     }
 
     public DonutMenu DonutControl => Donut;
